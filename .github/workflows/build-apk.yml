@@ -1,13 +1,17 @@
 name: Build APEX CLOULD APK
+
 on:
   workflow_dispatch:
   push:
     branches: [ main ]
+
 permissions:
   contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Restore Android project from embedded source
         shell: bash
@@ -83,20 +87,27 @@ jobs:
           fp5dR5noqTwIAACsGQAAOQAAAAAAAAAAAAAApIF8CQAAYXBwL3NyYy9tYWluL2phdmEvY29tL2FwZXhjbG91bGQvbGF1bmNoZXIv
           TWFpbkFjdGl2aXR5Lmt0UEsFBgAAAAAHAAcA7AEAAA8SAAAAAA==
           APEX_SOURCE_EOF
-          base64 -d /tmp/apex-source.b64 > /tmp/apex-source.zip
+
+          tr -d '[:space:]' < /tmp/apex-source.b64 | base64 -d > /tmp/apex-source.zip
           unzip -q /tmp/apex-source.zip -d "$GITHUB_WORKSPACE"
-      - uses: actions/setup-java@v4
+
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - uses: android-actions/setup-android@v3
+
       - name: Install Android SDK
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+
       - name: Build APK
         run: gradle --no-daemon assembleDebug
+
       - uses: actions/upload-artifact@v4
         with:
           name: APEX-CLOULD-Launcher-debug-apk
