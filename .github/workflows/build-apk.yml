@@ -19,7 +19,7 @@ jobs:
 
       - name: Extract Android project
         run: |
-          unzip -q APEX-CLOULD-Launcher-Phone-Build-Fixed.zip -d source
+          unzip APEX-CLOULD-Launcher-Signup-Update.zip -d source
 
       - name: Set up Java
         uses: actions/setup-java@v5
