@@ -21,14 +21,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check all ZIP parts
+      - name: Check ZIP parts
         shell: bash
         run: |
           set -euo pipefail
 
           for i in 00 01 02 03 04 05 06 07 08; do
             if [[ ! -s "apex-engine-part-$i" ]]; then
-              echo "::error::Missing or empty part: apex-engine-part-$i"
+              echo "::error::Missing ZIP part: apex-engine-part-$i"
               exit 1
             fi
             echo "Found apex-engine-part-$i"
@@ -41,9 +41,7 @@ jobs:
 
           cat apex-engine-part-{00..08} > engine-source.zip
 
-          echo "Archive size:"
-          du -h engine-source.zip
-
+          echo "Checking archive..."
           unzip -t engine-source.zip
 
       - name: Extract source
@@ -55,9 +53,8 @@ jobs:
           unzip -q engine-source.zip -d build-source
 
           if [[ ! -f build-source/Amethyst-Android/gradlew ]]; then
-            echo "::error::Amethyst Gradle wrapper not found at expected path."
-            echo "Extracted directories:"
-            find build-source -maxdepth 3 -type f -name gradlew
+            echo "::error::Amethyst Gradle wrapper not found."
+            find build-source -maxdepth 4 -name gradlew
             exit 1
           fi
 
@@ -69,32 +66,15 @@ jobs:
           cache: gradle
           cache-dependency-path: build-source/Amethyst-Android/**/gradle-wrapper.properties
 
-      - name: Check Android project
+      - name: Build Android APK
         working-directory: build-source/Amethyst-Android
         shell: bash
         run: |
-          set -euo pipefail
+          set -o pipefail
 
-          echo "Java version:"
+          chmod +x gradlew
           java -version
 
-          echo "Gradle wrapper:"
-          cat gradle/wrapper/gradle-wrapper.properties
-
-          echo "Project modules:"
-          cat settings.gradle
-
-          echo "Available Gradle tasks:"
-          chmod +x gradlew
-          ./gradlew tasks --no-configuration-cache
-
-      - name: Build Android project
-        working-directory: build-source/Amethyst-Android
-        shell: bash
-        run: |
-          set -uo pipefail
-
-          chmod +x gradlew
           ./gradlew --stop || true
 
           ./gradlew \
