@@ -15,7 +15,12 @@ jobs:
   build:
     name: Build Android Project
     runs-on: ubuntu-22.04
-    timeout-minutes: 90
+    timeout-minutes: 120
+
+    env:
+      JAVA_TOOL_OPTIONS: -Xmx2g -XX:MaxMetaspaceSize=768m
+      GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
+      GRADLE_USER_HOME: ${{ github.workspace }}/.gradle
 
     steps:
       - name: Checkout repository
@@ -27,71 +32,54 @@ jobs:
           set -euo pipefail
 
           for i in 00 01 02 03 04 05 06 07 08; do
-            if [[ ! -s "apex-engine-part-$i" ]]; then
-              echo "::error::Missing ZIP part: apex-engine-part-$i"
+            test -s "apex-engine-part-$i" || {
+              echo "::error::Missing ZIP part $i"
               exit 1
-            fi
-            echo "Found apex-engine-part-$i"
+            }
           done
 
       - name: Reassemble source ZIP
-        shell: bash
         run: |
           set -euo pipefail
-
           cat apex-engine-part-{00..08} > engine-source.zip
-
-          echo "Checking archive..."
           unzip -t engine-source.zip
 
       - name: Extract source
-        shell: bash
         run: |
           set -euo pipefail
-
           mkdir -p build-source
           unzip -q engine-source.zip -d build-source
-
-          if [[ ! -f build-source/Amethyst-Android/gradlew ]]; then
-            echo "::error::Amethyst Gradle wrapper not found."
-            find build-source -maxdepth 4 -name gradlew
-            exit 1
-          fi
+          test -f build-source/Amethyst-Android/gradlew
 
       - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-          cache: gradle
-          cache-dependency-path: build-source/Amethyst-Android/**/gradle-wrapper.properties
+
+      - name: Show runner memory
+        run: |
+          free -h
+          df -h
+          java -version
 
       - name: Build Android APK
         working-directory: build-source/Amethyst-Android
         shell: bash
         run: |
-          set -o pipefail
+          set -euo pipefail
 
           chmod +x gradlew
-          java -version
 
           ./gradlew --stop || true
 
           ./gradlew \
             :app_pojavlauncher:assembleDebug \
             --no-configuration-cache \
-            --stacktrace \
-            --info \
             --no-daemon \
-            2>&1 | tee "$GITHUB_WORKSPACE/build.log"
-
-      - name: Upload build logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: APEX-CLOULD-Build-Logs
-          path: build.log
-          if-no-files-found: ignore
+            --max-workers=2 \
+            --stacktrace \
+            --info
 
       - name: Upload APK
         if: success()
