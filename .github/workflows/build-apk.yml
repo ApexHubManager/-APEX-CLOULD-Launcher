@@ -8,46 +8,113 @@ on:
       - 'apex-engine-part-*'
       - '.github/workflows/build-apk.yml'
 
+permissions:
+  contents: read
+
 jobs:
   build:
+    name: Build Android Project
     runs-on: ubuntu-22.04
+    timeout-minutes: 90
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Check all ZIP parts
+        shell: bash
         run: |
+          set -euo pipefail
+
           for i in 00 01 02 03 04 05 06 07 08; do
-            if [ ! -f "apex-engine-part-$i" ]; then
-              echo "Missing part: apex-engine-part-$i"
+            if [[ ! -s "apex-engine-part-$i" ]]; then
+              echo "::error::Missing or empty part: apex-engine-part-$i"
               exit 1
             fi
+            echo "Found apex-engine-part-$i"
           done
 
       - name: Reassemble source ZIP
+        shell: bash
         run: |
+          set -euo pipefail
+
           cat apex-engine-part-{00..08} > engine-source.zip
+
+          echo "Archive size:"
+          du -h engine-source.zip
+
           unzip -t engine-source.zip
 
       - name: Extract source
+        shell: bash
         run: |
-          mkdir build-source
+          set -euo pipefail
+
+          mkdir -p build-source
           unzip -q engine-source.zip -d build-source
 
-      - name: Set up Java
+          if [[ ! -f build-source/Amethyst-Android/gradlew ]]; then
+            echo "::error::Amethyst Gradle wrapper not found at expected path."
+            echo "Extracted directories:"
+            find build-source -maxdepth 3 -type f -name gradlew
+            exit 1
+          fi
+
+      - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
+          cache-dependency-path: build-source/Amethyst-Android/**/gradle-wrapper.properties
+
+      - name: Check Android project
+        working-directory: build-source/Amethyst-Android
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "Java version:"
+          java -version
+
+          echo "Gradle wrapper:"
+          cat gradle/wrapper/gradle-wrapper.properties
+
+          echo "Project modules:"
+          cat settings.gradle
+
+          echo "Available Gradle tasks:"
+          chmod +x gradlew
+          ./gradlew tasks --no-configuration-cache
 
       - name: Build Android project
         working-directory: build-source/Amethyst-Android
+        shell: bash
         run: |
+          set -uo pipefail
+
           chmod +x gradlew
-          ./gradlew :app_pojavlauncher:assembleDebug --stacktrace
+          ./gradlew --stop || true
+
+          ./gradlew \
+            :app_pojavlauncher:assembleDebug \
+            --no-configuration-cache \
+            --stacktrace \
+            --info \
+            --no-daemon \
+            2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: APEX-CLOULD-Build-Logs
+          path: build.log
+          if-no-files-found: ignore
 
       - name: Upload APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: APEX-CLOULD-Engine-Test
