@@ -40,7 +40,6 @@ jobs:
           test -f gradlew
           test -f app_pojavlauncher/build.gradle
 
-      # FIX: Import the Amethyst-generated Android R class.
       - name: Fix APEX launcher resource imports
         shell: bash
         run: |
@@ -50,17 +49,20 @@ jobs:
 
           test -f "$FILE"
 
-          if ! grep -q '^import org\.angelauramc\.amethyst\.R$' "$FILE"; then
-            sed -i '/^package /a\
-          import org.angelauramc.amethyst.R
+          # Remove incorrect and duplicate resource imports.
+          sed -i '/^import org\.angelauramc\.amethyst\.R$/d' "$FILE"
+          sed -i '/^import net\.kdt\.pojavlaunch\.R$/d' "$FILE"
+
+          # Insert the actual Android resource namespace.
+          sed -i '/^package /a\
+          import net.kdt.pojavlaunch.R
           ' "$FILE"
-          fi
 
-          echo "Checking resource import:"
-          grep -n 'import org.angelauramc.amethyst.R' "$FILE"
+          echo "Final resource import:"
+          grep -n '^import .*\.R$' "$FILE"
 
-          grep -q '^package com\.apexclould\.launcher' "$FILE"
-          grep -q '^import org\.angelauramc\.amethyst\.R$' "$FILE"
+          test "$(grep -c '^import net\.kdt\.pojavlaunch\.R$' "$FILE")" -eq 1
+          ! grep -q 'org\.angelauramc\.amethyst\.R' "$FILE"
 
       - name: Install Java 8 JDK
         uses: actions/setup-java@v4
@@ -78,9 +80,6 @@ jobs:
         shell: bash
         run: |
           set -e
-
-          echo "Java 8: $JAVA_HOME_8_X64"
-          echo "Java 21: $JAVA_HOME_21_X64"
 
           test -x "$JAVA_HOME_8_X64/bin/java"
           test -x "$JAVA_HOME_21_X64/bin/java"
