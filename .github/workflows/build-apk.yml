@@ -1,105 +1,44 @@
-
-name: APEX CLOULD APK Build
+name: APEX CLOULD Launcher Build
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'apex-engine-part-*'
-      - '.github/workflows/build-apk.yml'
-
-permissions:
-  contents: read
 
 jobs:
   build:
-    name: Build Android Project
-    runs-on: ubuntu-22.04
-    timeout-minutes: 120
-
-    env:
-      GRADLE_USER_HOME: ${{ github.workspace }}/.gradle
-      GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check uploaded source parts
-        shell: bash
+      - name: Join ZIP parts
         run: |
-          set -euo pipefail
+          cat apex-{1..7} > apex-full.zip
+          unzip -t apex-full.zip
 
-          for i in 00 01 02 03 04 05 06 07 08; do
-            if [ ! -f "apex-engine-part-$i" ]; then
-              echo "ERROR: Missing apex-engine-part-$i"
-              exit 1
-            fi
-          done
-
-          echo "All 9 source parts found."
-
-      - name: Rebuild source ZIP
-        shell: bash
+      - name: Extract launcher source
         run: |
-          set -euo pipefail
+          unzip -q apex-full.zip
+          cp -a APEX-CLOULD-Launcher-Full/. .
+          rm -rf APEX-CLOULD-Launcher-Full
 
-          cat apex-engine-part-{00,01,02,03,04,05,06,07,08} > engine-source.zip
-
-          unzip -t engine-source.zip
-
-          mkdir -p build-source
-          unzip -q engine-source.zip -d build-source
-
-          test -f build-source/Amethyst-Android/gradlew
-
-          echo "Source extracted successfully."
-
-      - name: Set up Java 21
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
 
-      - name: Show build environment
-        run: |
-          java -version
-          free -h
-          df -h
-
-      - name: Make Gradle executable
-        working-directory: build-source/Amethyst-Android
-        run: chmod +x gradlew
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
       - name: Build APK
-        working-directory: build-source/Amethyst-Android
-        shell: bash
         run: |
-          set -o pipefail
-
-          ./gradlew :app_pojavlauncher:assembleDebug \
-            --no-configuration-cache \
-            --no-daemon \
-            --max-workers=2 \
-            --stacktrace \
-            --info \
-            --warning-mode all \
-            2>&1 | tee "$GITHUB_WORKSPACE/build.log"
-
-      - name: Upload complete build log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: APEX-CLOULD-Gradle-Build-Log
-          path: build.log
-          if-no-files-found: warn
-          retention-days: 7
+          chmod +x gradlew
+          ./gradlew :app_pojavlauncher:assembleDebug --no-daemon --stacktrace
 
       - name: Upload APK
-        if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: APEX-CLOULD-Android-APK
-          path: build-source/Amethyst-Android/app_pojavlauncher/build/outputs/apk/debug/*.apk
+          name: APEX-CLOULD-Launcher-APK
+          path: app_pojavlauncher/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          retention-days: 14
