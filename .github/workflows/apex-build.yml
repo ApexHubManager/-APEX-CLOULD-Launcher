@@ -58,8 +58,6 @@ jobs:
         run: |
           set -e
 
-          yes | sdkmanager --licenses
-
           sdkmanager --install \
             "platforms;android-37.0" \
             "build-tools;37.0.0" \
@@ -69,6 +67,8 @@ jobs:
           if [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then
             ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
           fi
+
+          echo "Android SDK installation completed."
 
       - name: Fetch native dependencies
         shell: bash
@@ -121,6 +121,7 @@ jobs:
           set -e
 
           if [[ -n "$RELEASE_KEYSTORE_BASE64" && -n "$RELEASE_KEYSTORE_PASSWORD" ]]; then
+
             echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode \
               > app_pojavlauncher/aamc_upload.jks
 
@@ -132,8 +133,9 @@ jobs:
               --no-daemon \
               --stacktrace \
               --max-workers=2
+
           else
-            echo "Signing secrets missing. Skipping release APK."
+            echo "Release signing secrets missing. Skipping release build."
           fi
 
       - name: Upload debug APK
