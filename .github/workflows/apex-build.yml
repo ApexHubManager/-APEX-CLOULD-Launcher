@@ -8,6 +8,7 @@ on:
     paths:
       - 'apex-*'
       - '.github/workflows/apex-build.yml'
+      - 'apex-overlay/**'
 
 permissions:
   contents: read
@@ -44,25 +45,196 @@ jobs:
         shell: bash
         run: |
           set -e
-
           FILE="app_pojavlauncher/src/main/java/com/apexclould/launcher/MainActivity.kt"
-
           test -f "$FILE"
-
-          # Remove incorrect and duplicate resource imports.
           sed -i '/^import org\.angelauramc\.amethyst\.R$/d' "$FILE"
           sed -i '/^import net\.kdt\.pojavlaunch\.R$/d' "$FILE"
-
-          # Insert the actual Android resource namespace.
           sed -i '/^package /a\
           import net.kdt.pojavlaunch.R
           ' "$FILE"
-
-          echo "Final resource import:"
           grep -n '^import .*\.R$' "$FILE"
-
           test "$(grep -c '^import net\.kdt\.pojavlaunch\.R$' "$FILE")" -eq 1
           ! grep -q 'org\.angelauramc\.amethyst\.R' "$FILE"
+
+      - name: Install custom APEX CLOULD home screen
+        shell: bash
+        run: |
+          set -e
+          mkdir -p app_pojavlauncher/src/main/java/com/apexclould/launcher
+          cat > app_pojavlauncher/src/main/java/com/apexclould/launcher/ApexHomeActivity.kt <<'KOTLIN'
+          package com.apexclould.launcher
+
+          import android.app.Activity
+          import android.content.Intent
+          import android.graphics.Color
+          import android.graphics.Typeface
+          import android.graphics.drawable.GradientDrawable
+          import android.os.Bundle
+          import android.view.Gravity
+          import android.view.View
+          import android.widget.Button
+          import android.widget.LinearLayout
+          import android.widget.ScrollView
+          import android.widget.TextView
+          import android.widget.Toast
+
+          class ApexHomeActivity : Activity() {
+              private val bg = Color.rgb(10, 12, 19)
+              private val panel = Color.rgb(22, 26, 39)
+              private val muted = Color.rgb(158, 165, 184)
+              private val purple = Color.rgb(139, 82, 255)
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  window.statusBarColor = bg
+                  window.navigationBarColor = bg
+                  showHome()
+              }
+
+              private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+              private fun rounded(color: Int, radius: Int = 18) =
+                  GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
+
+              private fun txt(value: String, size: Float, color: Int, bold: Boolean = false) =
+                  TextView(this).apply {
+                      text = value
+                      textSize = size
+                      setTextColor(color)
+                      if (bold) setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                  }
+
+              private fun btn(label: String, color: Int = panel, action: () -> Unit) =
+                  Button(this).apply {
+                      text = label
+                      textSize = 13f
+                      isAllCaps = false
+                      setTextColor(Color.WHITE)
+                      background = rounded(color, 14)
+                      setOnClickListener { action() }
+                  }
+
+              private fun showHome() {
+                  val scroll = ScrollView(this).apply { setBackgroundColor(bg) }
+                  val root = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(dp(20), dp(18), dp(20), dp(24))
+                  }
+                  scroll.addView(root)
+                  setContentView(scroll)
+
+                  val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                  header.addView(txt("APEX", 25f, Color.WHITE, true))
+                  header.addView(txt(" CLOULD", 25f, Color.rgb(177, 135, 255), true))
+                  header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+                  header.addView(txt("● ONLINE", 11f, Color.rgb(87, 220, 154), true))
+                  root.addView(header)
+                  root.addView(txt("YOUR MINECRAFT, YOUR WAY", 11f, muted, true).apply { setPadding(0, dp(5), 0, dp(18)) })
+
+                  val hero = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(dp(20), dp(22), dp(20), dp(20))
+                      background = GradientDrawable(
+                          GradientDrawable.Orientation.TL_BR,
+                          intArrayOf(Color.rgb(65, 35, 111), Color.rgb(31, 27, 57), Color.rgb(20, 25, 39))
+                      ).apply { cornerRadius = dp(24).toFloat() }
+                  }
+                  hero.addView(txt("APEX CLOULD", 12f, Color.rgb(206, 183, 255), true))
+                  hero.addView(txt("ENTER YOUR\nNEXT WORLD.", 31f, Color.WHITE, true).apply { setPadding(0, dp(10), 0, dp(8)) })
+                  hero.addView(txt("Java Edition  •  Built for your device", 13f, Color.rgb(207, 207, 225)))
+                  hero.addView(btn("▶   PLAY JAVA EDITION", purple) { launchGame() },
+                      LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(22) })
+                  root.addView(hero)
+
+                  root.addView(txt("YOUR LAUNCHER", 12f, muted, true).apply { setPadding(0, dp(24), 0, dp(12)) })
+                  val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                  val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                  row1.addView(tile("🌐", "SERVERS", "Explore multiplayer") { info("Servers", "Your APEX server list will appear here.") }, tileParams())
+                  row1.addView(tile("▦", "VERSIONS", "Release • Beta • Snapshots") { info("Versions", "Minecraft version management will appear here.") }, tileParams())
+                  row2.addView(tile("◇", "MODS", "Your mod collection") { info("Mods", "Mod management will appear here.") }, tileParams())
+                  row2.addView(tile("⚡", "PERFORMANCE", "Tune game settings") { info("Performance", "Performance profiles and graphics settings will appear here.") }, tileParams())
+                  root.addView(row1)
+                  root.addView(row2)
+
+                  root.addView(txt("ACCOUNT & SETTINGS", 12f, muted, true).apply { setPadding(0, dp(22), 0, dp(10)) })
+                  root.addView(btn("＋   APEX ACCOUNT", panel) { openAccount() },
+                      LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(9) })
+                  root.addView(btn("⚙   LAUNCHER SETTINGS", panel) { info("Settings", "Controls, Java runtime and launcher preferences.") },
+                      LinearLayout.LayoutParams(-1, dp(52)))
+                  root.addView(txt("APEX CLOULD  •  JAVA LAUNCHER", 10f, muted).apply {
+                      gravity = Gravity.CENTER
+                      setPadding(0, dp(24), 0, 0)
+                  })
+              }
+
+              private fun tileParams() = LinearLayout.LayoutParams(0, dp(112), 1f).apply {
+                  setMargins(dp(4), dp(4), dp(4), dp(4))
+              }
+
+              private fun tile(symbol: String, title: String, subtitle: String, action: () -> Unit) =
+                  LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(dp(13), dp(13), dp(10), dp(10))
+                      background = rounded(panel, 17)
+                      addView(txt(symbol, 23f, Color.rgb(190, 157, 255), true))
+                      addView(txt(title, 12f, Color.WHITE, true).apply { setPadding(0, dp(7), 0, dp(3)) })
+                      addView(txt(subtitle, 10f, muted))
+                      setOnClickListener { action() }
+                  }
+
+              private fun openAccount() {
+                  try { startActivity(Intent(this, MainActivity::class.java)) }
+                  catch (_: Exception) { Toast.makeText(this, "APEX account screen is not available yet.", Toast.LENGTH_LONG).show() }
+              }
+
+              private fun launchGame() {
+                  try {
+                      val target = Class.forName("net.kdt.pojavlaunch.TestStorageActivity")
+                      startActivity(Intent(this, target))
+                  } catch (_: Exception) {
+                      Toast.makeText(this, "Minecraft engine could not be opened.", Toast.LENGTH_LONG).show()
+                  }
+              }
+
+              private fun info(title: String, message: String) {
+                  android.app.AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("OK", null).show()
+              }
+          }
+          KOTLIN
+
+          MANIFEST="app_pojavlauncher/src/main/AndroidManifest.xml"
+          test -f "$MANIFEST"
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          p = "app_pojavlauncher/src/main/AndroidManifest.xml"
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+          A = "{http://schemas.android.com/apk/res/android}"
+          tree = ET.parse(p)
+          root = tree.getroot()
+          app = root.find("application")
+          if app is None:
+              raise SystemExit("Manifest has no application element")
+          for activity in list(app.findall("activity")):
+              for filt in list(activity.findall("intent-filter")):
+                  actions = [x.get(A+"name") for x in filt.findall("action")]
+                  cats = [x.get(A+"name") for x in filt.findall("category")]
+                  if "android.intent.action.MAIN" in actions and "android.intent.category.LAUNCHER" in cats:
+                      activity.remove(filt)
+          name = "com.apexclould.launcher.ApexHomeActivity"
+          existing = None
+          for activity in app.findall("activity"):
+              if activity.get(A+"name") == name:
+                  existing = activity
+                  break
+          if existing is None:
+              existing = ET.SubElement(app, "activity")
+              existing.set(A+"name", name)
+          existing.set(A+"exported", "true")
+          filt = ET.SubElement(existing, "intent-filter")
+          ET.SubElement(filt, "action").set(A+"name", "android.intent.action.MAIN")
+          ET.SubElement(filt, "category").set(A+"name", "android.intent.category.LAUNCHER")
+          tree.write(p, encoding="utf-8", xml_declaration=True)
+          print("APEX CLOULD custom home screen set as launcher.")
+          PY
 
       - name: Install Java 8 JDK
         uses: actions/setup-java@v4
@@ -80,14 +252,10 @@ jobs:
         shell: bash
         run: |
           set -e
-
           test -x "$JAVA_HOME_8_X64/bin/java"
           test -x "$JAVA_HOME_21_X64/bin/java"
-
           touch gradle.properties
-
           echo "org.gradle.java.installations.paths=$JAVA_HOME_8_X64,$JAVA_HOME_21_X64" >> gradle.properties
-
           java -version
           "$JAVA_HOME_8_X64/bin/java" -version
 
@@ -96,10 +264,8 @@ jobs:
         run: |
           set -e
           touch gradle.properties
-
           sed -i '/^android\.builtInKotlin=/d' gradle.properties
           sed -i '/^android\.newDsl=/d' gradle.properties
-
           cat >> gradle.properties <<'EOF'
           android.builtInKotlin=false
           android.newDsl=false
@@ -114,13 +280,11 @@ jobs:
         shell: bash
         run: |
           set -e
-
           sdkmanager --install \
             "platforms;android-37.0" \
             "build-tools;37.0.0" \
             "ndk;27.3.13750724" \
             "cmake;3.22.1"
-
           if [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then
             ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
           fi
@@ -129,23 +293,13 @@ jobs:
         shell: bash
         run: |
           set -e
-
           rm -rf MobileGlues
-          git clone --depth 1 \
-            https://github.com/MobileGL-Dev/MobileGlues.git \
-            MobileGlues
-
+          git clone --depth 1 https://github.com/MobileGL-Dev/MobileGlues.git MobileGlues
           mkdir -p app_pojavlauncher/src/main/jni
-
           rm -rf app_pojavlauncher/src/main/jni/SDL
-          git clone --depth 1 \
-            https://github.com/libsdl-org/SDL.git \
-            app_pojavlauncher/src/main/jni/SDL
-
+          git clone --depth 1 https://github.com/libsdl-org/SDL.git app_pojavlauncher/src/main/jni/SDL
           rm -rf app_pojavlauncher/src/main/jni/sdl2-compat
-          git clone --depth 1 \
-            https://github.com/libsdl-org/sdl2-compat.git \
-            app_pojavlauncher/src/main/jni/sdl2-compat
+          git clone --depth 1 https://github.com/libsdl-org/sdl2-compat.git app_pojavlauncher/src/main/jni/sdl2-compat
 
       - name: Download Java 8 runtime
         uses: dawidd6/action-download-artifact@v9
@@ -168,10 +322,7 @@ jobs:
         shell: bash
         run: |
           set -e
-          ./gradlew :app_pojavlauncher:assembleDebug \
-            --no-daemon \
-            --stacktrace \
-            --max-workers=2
+          ./gradlew :app_pojavlauncher:assembleDebug --no-daemon --stacktrace --max-workers=2
 
       - name: Build optional signed release APK
         shell: bash
@@ -180,19 +331,11 @@ jobs:
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.GPLAY_KEYSTORE_PASSWORD }}
         run: |
           set -e
-
           if [[ -n "$RELEASE_KEYSTORE_BASE64" && -n "$RELEASE_KEYSTORE_PASSWORD" ]]; then
-            echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode \
-              > app_pojavlauncher/aamc_upload.jks
-
+            echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > app_pojavlauncher/aamc_upload.jks
             chmod 600 app_pojavlauncher/aamc_upload.jks
-
             export GPLAY_KEYSTORE_PASSWORD="$RELEASE_KEYSTORE_PASSWORD"
-
-            ./gradlew :app_pojavlauncher:assembleRelease \
-              --no-daemon \
-              --stacktrace \
-              --max-workers=2
+            ./gradlew :app_pojavlauncher:assembleRelease --no-daemon --stacktrace --max-workers=2
           else
             echo "Release signing secrets missing. Skipping release build."
           fi
