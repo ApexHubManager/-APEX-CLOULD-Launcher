@@ -31,11 +31,14 @@ jobs:
           unzip -t /tmp/apex-full.zip
 
       - name: Extract launcher source
+        shell: bash
         run: |
           set -e
           mkdir -p /tmp/apex-source
           unzip -q /tmp/apex-full.zip -d /tmp/apex-source
+
           cp -a /tmp/apex-source/APEX-CLOULD-Launcher-Full/. .
+
           test -f gradlew
           test -f app_pojavlauncher/build.gradle
 
@@ -51,12 +54,21 @@ jobs:
           packages: 'platform-tools'
 
       - name: Install Android SDK, NDK and CMake
+        shell: bash
         run: |
+          set -e
+
+          yes | sdkmanager --licenses
+
           sdkmanager --install \
-            "platforms;android-37" \
+            "platforms;android-37.0" \
             "build-tools;37.0.0" \
             "ndk;27.3.13750724" \
             "cmake;3.22.1"
+
+          if [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then
+            ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
+          fi
 
       - name: Fetch native dependencies
         shell: bash
@@ -91,8 +103,10 @@ jobs:
           path: jre8-pojav
 
       - name: Build debug APK
+        shell: bash
         run: |
           chmod +x gradlew
+
           ./gradlew :app_pojavlauncher:assembleDebug \
             --no-daemon \
             --stacktrace \
@@ -119,7 +133,7 @@ jobs:
               --stacktrace \
               --max-workers=2
           else
-            echo "Release signing secrets not configured. Skipping release build."
+            echo "Signing secrets missing. Skipping release APK."
           fi
 
       - name: Upload debug APK
