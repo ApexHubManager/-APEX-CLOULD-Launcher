@@ -19,11 +19,9 @@ jobs:
     timeout-minutes: 120
 
     steps:
-      # 1. Download repository
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 2. Join source ZIP parts
       - name: Join ZIP parts
         shell: bash
         run: |
@@ -32,54 +30,72 @@ jobs:
           cat apex-[0-9]* > /tmp/apex-full.zip
           unzip -t /tmp/apex-full.zip
 
-      # 3. Extract launcher source
       - name: Extract launcher source
         shell: bash
         run: |
           set -e
           mkdir -p /tmp/apex-source
           unzip -q /tmp/apex-full.zip -d /tmp/apex-source
-
           cp -a /tmp/apex-source/APEX-CLOULD-Launcher-Full/. .
-
           test -f gradlew
           test -f app_pojavlauncher/build.gradle
 
-      # 4. Install Java 8
+      # FIX: Import the Amethyst-generated Android R class.
+      - name: Fix APEX launcher resource imports
+        shell: bash
+        run: |
+          set -e
+
+          FILE="app_pojavlauncher/src/main/java/com/apexclould/launcher/MainActivity.kt"
+
+          test -f "$FILE"
+
+          if ! grep -q '^import org\.angelauramc\.amethyst\.R$' "$FILE"; then
+            sed -i '/^package /a\
+          import org.angelauramc.amethyst.R
+          ' "$FILE"
+          fi
+
+          echo "Checking resource import:"
+          grep -n 'import org.angelauramc.amethyst.R' "$FILE"
+
+          grep -q '^package com\.apexclould\.launcher' "$FILE"
+          grep -q '^import org\.angelauramc\.amethyst\.R$' "$FILE"
+
       - name: Install Java 8 JDK
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '8'
 
-      # 5. Install Java 21
       - name: Install Java 21 JDK
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
 
-      # 6. Configure Gradle Java toolchains
       - name: Configure Java toolchains
         shell: bash
         run: |
           set -e
 
-          echo "Java 8 location: $JAVA_HOME_8_X64"
-          echo "Java 21 location: $JAVA_HOME_21_X64"
+          echo "Java 8: $JAVA_HOME_8_X64"
+          echo "Java 21: $JAVA_HOME_21_X64"
 
           test -x "$JAVA_HOME_8_X64/bin/java"
           test -x "$JAVA_HOME_21_X64/bin/java"
+
+          touch gradle.properties
 
           echo "org.gradle.java.installations.paths=$JAVA_HOME_8_X64,$JAVA_HOME_21_X64" >> gradle.properties
 
           java -version
           "$JAVA_HOME_8_X64/bin/java" -version
 
-      # 7. Fix Android Gradle compatibility
       - name: Fix Android Gradle compatibility
         shell: bash
         run: |
+          set -e
           touch gradle.properties
 
           sed -i '/^android\.builtInKotlin=/d' gradle.properties
@@ -90,15 +106,11 @@ jobs:
           android.newDsl=false
           EOF
 
-          echo "Gradle compatibility configured."
-
-      # 8. Configure Android SDK
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
 
-      # 9. Install SDK, NDK and CMake
       - name: Install Android SDK, NDK and CMake
         shell: bash
         run: |
@@ -114,9 +126,6 @@ jobs:
             ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
           fi
 
-          echo "Android SDK installation completed."
-
-      # 10. Fetch native dependencies
       - name: Fetch native dependencies
         shell: bash
         run: |
@@ -139,7 +148,6 @@ jobs:
             https://github.com/libsdl-org/sdl2-compat.git \
             app_pojavlauncher/src/main/jni/sdl2-compat
 
-      # 11. Download Java 8 Minecraft runtime
       - name: Download Java 8 runtime
         uses: dawidd6/action-download-artifact@v9
         with:
@@ -150,22 +158,22 @@ jobs:
           name: jre8-pojav
           path: jre8-pojav
 
-      # 12. Verify Gradle
       - name: Verify Gradle environment
+        shell: bash
         run: |
+          set -e
           chmod +x gradlew
           ./gradlew --version
 
-      # 13. Build debug APK
       - name: Build debug APK
         shell: bash
         run: |
+          set -e
           ./gradlew :app_pojavlauncher:assembleDebug \
             --no-daemon \
             --stacktrace \
             --max-workers=2
 
-      # 14. Build optional signed release APK
       - name: Build optional signed release APK
         shell: bash
         env:
@@ -175,7 +183,6 @@ jobs:
           set -e
 
           if [[ -n "$RELEASE_KEYSTORE_BASE64" && -n "$RELEASE_KEYSTORE_PASSWORD" ]]; then
-
             echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode \
               > app_pojavlauncher/aamc_upload.jks
 
@@ -187,12 +194,10 @@ jobs:
               --no-daemon \
               --stacktrace \
               --max-workers=2
-
           else
             echo "Release signing secrets missing. Skipping release build."
           fi
 
-      # 15. Upload debug APK
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -200,7 +205,6 @@ jobs:
           path: app_pojavlauncher/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-      # 16. Upload release APK
       - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
