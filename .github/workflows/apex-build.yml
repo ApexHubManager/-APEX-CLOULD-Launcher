@@ -33,6 +33,7 @@ jobs:
       - name: Extract launcher source
         run: |
           set -e
+          mkdir -p /tmp/apex-source
           unzip -q /tmp/apex-full.zip -d /tmp/apex-source
           cp -a /tmp/apex-source/APEX-CLOULD-Launcher-Full/. .
           test -f gradlew
@@ -45,7 +46,7 @@ jobs:
           java-version: '21'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
 
@@ -58,6 +59,7 @@ jobs:
             "cmake;3.22.1"
 
       - name: Fetch native dependencies
+        shell: bash
         run: |
           set -e
 
@@ -96,22 +98,29 @@ jobs:
             --stacktrace \
             --max-workers=2
 
-      - name: Prepare release signing key
-        if: ${{ secrets.APEX_RELEASE_KEYSTORE_BASE64 != '' && secrets.GPLAY_KEYSTORE_PASSWORD != '' }}
-        run: |
-          echo "${{ secrets.APEX_RELEASE_KEYSTORE_BASE64 }}" \
-            | base64 --decode > app_pojavlauncher/aamc_upload.jks
-          chmod 600 app_pojavlauncher/aamc_upload.jks
-
-      - name: Build release APK
-        if: ${{ secrets.APEX_RELEASE_KEYSTORE_BASE64 != '' && secrets.GPLAY_KEYSTORE_PASSWORD != '' }}
+      - name: Build optional signed release APK
+        shell: bash
         env:
-          GPLAY_KEYSTORE_PASSWORD: ${{ secrets.GPLAY_KEYSTORE_PASSWORD }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.APEX_RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.GPLAY_KEYSTORE_PASSWORD }}
         run: |
-          ./gradlew :app_pojavlauncher:assembleRelease \
-            --no-daemon \
-            --stacktrace \
-            --max-workers=2
+          set -e
+
+          if [[ -n "$RELEASE_KEYSTORE_BASE64" && -n "$RELEASE_KEYSTORE_PASSWORD" ]]; then
+            echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode \
+              > app_pojavlauncher/aamc_upload.jks
+
+            chmod 600 app_pojavlauncher/aamc_upload.jks
+
+            export GPLAY_KEYSTORE_PASSWORD="$RELEASE_KEYSTORE_PASSWORD"
+
+            ./gradlew :app_pojavlauncher:assembleRelease \
+              --no-daemon \
+              --stacktrace \
+              --max-workers=2
+          else
+            echo "Release signing secrets not configured. Skipping release build."
+          fi
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
@@ -121,9 +130,8 @@ jobs:
           if-no-files-found: error
 
       - name: Upload release APK
-        if: ${{ secrets.APEX_RELEASE_KEYSTORE_BASE64 != '' && secrets.GPLAY_KEYSTORE_PASSWORD != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: APEX-CLOULD-release-APK
           path: app_pojavlauncher/build/outputs/apk/release/*.apk
-          if-no-files-found: error
+          if-no-files-found: ignore
